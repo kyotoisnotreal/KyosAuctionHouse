@@ -1,0 +1,19 @@
+name: KyosAuctionHouse
+version: '${project.version}'
+main: me.kyosAuction.AuctionHouse
+author: KyotoIsNotReal
+description: A lightweight auction house plugin.
+depend: [Vault]
+api-version: 1.18
+
+commands:
+  ah:
+    description: Opens the auction house
+    usage: /ah
+    permission: kyosauction.use
+    permission-message: "§c[!]§7 You do not have permission to do this."
+
+permissions:
+  kyosauction.use:
+    description: Allows player to open the auction house
+    default: true
