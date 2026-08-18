@@ -492,9 +492,5 @@ public final class AuctionHouse extends JavaPlugin implements Listener {
         return true;
     }
 
-    private static String placeholderReplacer(String text) {
-
-        return "";
-    }
 
 }

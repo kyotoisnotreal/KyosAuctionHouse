@@ -1,0 +1,66 @@
+# ====================================================
+#             Kyo's Auction House Configuration
+# ====================================================
+
+database:
+  # Type of the database you'd like to use
+  # - "SQLITE" : Use local .db file (no need for external database setup)
+  # - "MYSQL" : Use external/local MySQL server
+  # - "MARIADB" : Use MariaDB
+  type: "SQLITE"
+
+  # SQLite settings
+  sqlite:
+    file-name: "auctions.db"
+
+  #MySQL / MariaDB settings
+  mysql:
+    host: "localhost"
+    port: 3306
+    database: "kyosauction"
+    username: "root"
+    password: "CHANGE_ME"
+    # Only change this if you know what you're doing
+    useSSL: false
+
+
+
+settings:
+  # The maximum number of active listings a player can have at once
+  max-listings-per-player: 5
+
+  # Min and max price
+  min-price: 0.001
+  max-price: 1000000000.0
+
+gui:
+  title: "Kyo's Auction House"
+
+messages:
+  # General system messages
+  no-permission: "§c[!]§7 You do not have permission to do this."
+  player-only: "§c[!]§7 Only players can execute this command."
+  config-reloaded: "§a[!]§7 Configuration successfully reloaded."
+  unknown-command: "§c[!]§7 Unknown command! Please use /ah help."
+
+  # Item sell (Selling / Listing)
+  item-listed: "§a[!]§7 Successfully listed §e%item%§7 for §a%price% $§7!"
+  cannot-sell-air: "§c[!]§7 You must hold an item in your hand to sell it."
+  invalid-price: "§c[!]§7 Please enter a valid number for the price."
+  invalid-price-range: "§c[!]§7 Price must be between §e%min% $§7 and §e%max% $ §7."
+  max-listings-reached: "§c[!]§7 You have reached your limit of §e%max%§7 active listings."
+
+  # Item purchase (Buying)
+  item-bought: "§a[!]§7 You successfully bought §e%item%§7 for §a%price% $§7!"
+  item-already-bought: "§c[!]§7 This item has already been bought."
+  not-enough-money: "§c[!]§7 You don't have enough money to purchase this item."
+  inventory-full: "§c[!]§7 Your inventory is full! Please make space first."
+  item-no-longer-available: "§c[!]§7 This item is no longer available on the market."
+
+  # Item withdraw and offline earning (Canceling / Claiming)
+  item-canceled: "§e[!]§7 Successfully withdrew your item from sale."
+  money-claimed: "§a[!]§7 You claimed §a%amount% $§7 from your offline sales!"
+  no-money-to-claim: "§c[!]§7 You have no unclaimed earnings to collect."
+
+
+
