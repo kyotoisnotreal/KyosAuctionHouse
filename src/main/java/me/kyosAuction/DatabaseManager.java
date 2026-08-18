@@ -10,29 +10,48 @@ import java.io.IOException;
 import java.sql.*;
 import java.util.*;
 
+import static me.kyosAuction.AuctionHouse.config;
+
 public class DatabaseManager {
-//    private static final String URL = "jdbc:mysql://localhost:3306/kyosauction?useSSL=false&serverTimezone=UTC";
-//    private static final String USER = "root";
-//    private static final String PASSWORD = "CHANGE_ME";
+    private static AuctionHouse plugin;
+
+    public static void init(AuctionHouse instance) {
+        plugin = instance;
+    }
 
     private static Connection getConnection() throws SQLException {
-        AuctionHouse main = JavaPlugin.getPlugin(AuctionHouse.class);
+        String type = plugin.getConfig().getString("database.type", "SQLITE").toUpperCase();
 
-        if (!main.getDataFolder().exists()) {
-            main.getDataFolder().mkdirs();
-        }
-
-        File dbFile = new File(main.getDataFolder(), "auctions.db");
-        if (!dbFile.exists()) {
-            try {
-                dbFile.createNewFile();
-            } catch (IOException e) {
-                main.getLogger().severe("Could not create database file!");
+        if(type.equals("SQLITE")) {
+            if (!plugin.getDataFolder().exists()) {
+                plugin.getDataFolder().mkdirs();
             }
+
+            File dbFile = new File(plugin.getDataFolder(), "auctions.db");
+            if (!dbFile.exists()) {
+                try {
+                    dbFile.createNewFile();
+                } catch (IOException e) {
+                    plugin.getLogger().severe("Could not create database file!");
+                    plugin.getServer().getPluginManager().disablePlugin(plugin);
+                    throw new SQLException("Failed to create database file", e);
+                }
+            }
+
+            String url = "jdbc:sqlite:" + dbFile.getAbsolutePath();
+            return DriverManager.getConnection(url);
+        } else {
+            String host = plugin.getConfig().getString("database.mysql.host", "localhost");
+            int port = plugin.getConfig().getInt("database.mysql.port", 3306);
+            String database = plugin.getConfig().getString("database.mysql.database", "spigot");
+            String username = plugin.getConfig().getString("database.mysql.username", "root");
+            String password = plugin.getConfig().getString("database.mysql.password", "CHANGE_ME");
+            boolean useSSL = plugin.getConfig().getBoolean("database.mysql.useSSL", false);
+
+            String url = "jdbc:mysql://" + host + ":" + port + "/" + database + "?useSSL="+useSSL;
+            return DriverManager.getConnection(url, username, password);
         }
 
-        String url = "jdbc:sqlite:" + dbFile.getAbsolutePath();
-        return DriverManager.getConnection(url);
     }
 
     public static void createTableForAuction() {

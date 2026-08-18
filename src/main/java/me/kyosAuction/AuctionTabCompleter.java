@@ -23,14 +23,6 @@ public class AuctionTabCompleter implements TabCompleter {
             StringUtil.copyPartialMatches(args[0], commands, completions);
             return completions;
         }
-
-        if (args.length == 2 && args[0].equalsIgnoreCase("sell")) {
-            commands.add("0.001");
-
-            StringUtil.copyPartialMatches(args[1], commands, completions);
-            return completions;
-        }
-
         return completions;
     }
 }

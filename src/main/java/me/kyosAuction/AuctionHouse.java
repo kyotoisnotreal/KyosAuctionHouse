@@ -1,15 +1,18 @@
 package me.kyosAuction;
 
+import com.mysql.cj.exceptions.CJConnectionFeatureNotAvailableException;
 import net.milkbowl.vault.economy.Economy;
 import org.bukkit.*;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
+import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryView;
@@ -20,17 +23,21 @@ import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.*;
+import java.util.stream.Stream;
 
 public final class AuctionHouse extends JavaPlugin implements Listener {
     private AuctionManager auctionManager;
     private UserEarningManager userEarningManager;
     private Economy econ;
+    public static FileConfiguration config;
 
     private final NamespacedKey sortTag = new NamespacedKey(this, "sortTag");
     private final NamespacedKey pageTag = new NamespacedKey(this, "pageTag");
     private final NamespacedKey searchTag = new NamespacedKey(this, "searchTag");
 
     private final Map<UUID, Long> clickCooldowns = new HashMap<>();
+    private final Map<UUID, Long> salesPerPlayer = new HashMap<>();
+
     private final List<String> validSubCommands = Arrays.asList("sell", "help", "claim", "search");
     private final List<Integer> itemSlots = Arrays.asList(
             10, 11, 12, 13, 14, 15, 16,
@@ -45,6 +52,12 @@ public final class AuctionHouse extends JavaPlugin implements Listener {
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
+
+        // Idk, but StackOverflow told me to put this here lol
+        this.saveDefaultConfig();
+        config = this.getConfig();
+
+        DatabaseManager.init(this);
 
         DatabaseManager.createTableForAuction();
         DatabaseManager.createTableForUsers();
@@ -68,6 +81,25 @@ public final class AuctionHouse extends JavaPlugin implements Listener {
         // Plugin shutdown logic
     }
 
+    @EventHandler
+    public void onPlayerJoin(PlayerJoinEvent e) {
+        if(!e.getPlayer().hasPlayedBefore()) {
+            return;
+        }
+
+        Stream<AuctionItem> itemStream = (auctionManager.getItems().size() > 1000)
+                ? auctionManager.getItems().parallelStream()
+                : auctionManager.getItems().stream();
+
+        long count = itemStream.filter(item -> Objects.equals(item.getSellerUuid(), e.getPlayer().getUniqueId())).count();
+        salesPerPlayer.put(e.getPlayer().getUniqueId(), count);
+    }
+
+    @EventHandler
+    public void onPlayerQuit(PlayerQuitEvent e) {
+        salesPerPlayer.remove(e.getPlayer().getUniqueId());
+    }
+
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!command.getName().equalsIgnoreCase("ah")) return true;
@@ -78,33 +110,37 @@ public final class AuctionHouse extends JavaPlugin implements Listener {
         }
 
         if (args.length == 0) {
-            openAuctionGUI(player, 1, "oldest", "");
+            openAuctionGUI(player, 1, "newest", "");
             return true;
         }
 
         if (!validSubCommands.contains(args[0].toLowerCase())) {
-            player.sendMessage(ChatColor.RED + "[!]" + ChatColor.GRAY + " Invalid command! Please use /ah help");
+            player.sendMessage(config.getString("messages.unknown-command", "§c[!]§7 Unknown command! Please use /ah help."));
             return true;
         }
 
         if (args[0].equalsIgnoreCase("sell")) {
             if (args.length < 2) {
-                player.sendMessage(ChatColor.RED + "[!]" + ChatColor.GRAY + " Usage: /ah sell <price>");
+                player.sendMessage(config.getString("messages.unknown-command", "§c[!]§7 Unknown command! Please use /ah help."));
                 player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 1.0f, 0.5f);
                 return true;
             }
 
             try {
                 double price = Double.parseDouble(args[1]);
-                if (price < 0.001) {
-                    player.sendMessage(ChatColor.RED + "[!]" + ChatColor.GRAY + " Please enter a number greater than 0.001.");
+                if (price < config.getDouble("settings.min", 0.001) || price > config.getDouble("settings.max", 1000000000.0)) {
+                    String msg = config.getString("messages.invalid-price-range", "§c[!]§7 Price must be between §e%min% $§7 and §e%max% $ §7.");
+                    msg = msg.replace("%min%", String.valueOf(config.getDouble("settings.min")));
+                    msg = msg.replace("%max%", String.valueOf(config.getDouble("settings.max")));
+
+                    player.sendMessage(msg);
                     player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 1.0f, 0.5f);
                     return true;
                 }
 
                 ItemStack heldItem = player.getInventory().getItemInMainHand();
                 if (heldItem.getType() == Material.AIR) {
-                    player.sendMessage(ChatColor.RED + "[!]" + ChatColor.GRAY + " Please hold the item before selling it.");
+                    player.sendMessage(config.getString("messages.cannot-sell-air", "§c[!]§7 You must hold an item in your hand to sell it."));
                     player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 1.0f, 0.5f);
                     return true;
                 }
@@ -115,10 +151,15 @@ public final class AuctionHouse extends JavaPlugin implements Listener {
                 AuctionItem auctionItem = new AuctionItem(player.getUniqueId(), player.getName(), itemToSell, price);
                 auctionManager.addItem(auctionItem);
 
-                player.sendMessage(ChatColor.GREEN + "[+]" + ChatColor.GRAY + " Successfully listed the item for " + ChatColor.GOLD + price + " $");
+                salesPerPlayer.put(player.getUniqueId(), salesPerPlayer.getOrDefault(player.getUniqueId(), 0L)+1);
+
+                String msg = config.getString("messages.item-listed", "§a[!]§7 Successfully listed §e%item%§7 for §a%price% $§7!");
+                msg = msg.replace("%price%", String.valueOf(price));
+
+                player.sendMessage(msg);
                 player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.0f);
             } catch (NumberFormatException e) {
-                player.sendMessage(ChatColor.RED + "[!]" + ChatColor.GRAY + " Invalid price! Please enter numbers only.");
+                player.sendMessage(config.getString("messages.invalid-price", "§c[!]§7 Please enter a valid positive number for the price."));
                 player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 1.0f, 0.5f);
             }
             return true;
@@ -144,13 +185,13 @@ public final class AuctionHouse extends JavaPlugin implements Listener {
         }
         if (args[0].equalsIgnoreCase("search")) {
             if (args.length < 2) {
-                player.sendMessage(ChatColor.RED + "[!]" + ChatColor.GRAY + " Usage: /ah search <name>");
+                player.sendMessage(config.getString("messages.unknown-command", "§c[!]§7 Unknown command! Please use /ah help."));
                 player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 1.0f, 0.5f);
                 return true;
             }
 
             String searchQuery = args[1];
-            openAuctionGUI(player, 1, "oldest", searchQuery);
+            openAuctionGUI(player, 1, "newest", searchQuery);
             return true;
         }
 
@@ -181,7 +222,7 @@ public final class AuctionHouse extends JavaPlugin implements Listener {
         ItemStack sortItem = view.getTopInventory().getItem(49);
         if (sortItem == null || !sortItem.hasItemMeta()) return;
 
-        String currentMode = sortItem.getItemMeta().getPersistentDataContainer().getOrDefault(sortTag, PersistentDataType.STRING, "oldest");
+        String currentMode = sortItem.getItemMeta().getPersistentDataContainer().getOrDefault(sortTag, PersistentDataType.STRING, "newest");
         int currentPage = Integer.parseInt(sortItem.getItemMeta().getPersistentDataContainer().getOrDefault(pageTag, PersistentDataType.STRING, "1"));
         String searchQuery = sortItem.getItemMeta().getPersistentDataContainer().getOrDefault(searchTag, PersistentDataType.STRING, "");
 
@@ -204,10 +245,10 @@ public final class AuctionHouse extends JavaPlugin implements Listener {
         // --- SORT BUTTON (Slot 49) ---
         if (e.getSlot() == 49) {
             String nextMode = switch (currentMode) {
-                case "oldest" -> "newest";
                 case "newest" -> "lowest";
                 case "lowest" -> "highest";
-                default -> "oldest";
+                case "highest" -> "oldest";
+                default -> "newest";
             };
 
             player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 1.0f, 1.4f);
@@ -245,28 +286,33 @@ public final class AuctionHouse extends JavaPlugin implements Listener {
 
             if (player.getUniqueId().equals(targetItem.getSellerUuid())) {
                 if (player.getInventory().firstEmpty() == -1) {
-                    player.sendMessage(ChatColor.RED + "[!]" + ChatColor.GRAY + " You don't have enough space in your inventory.");
+                    player.sendMessage(config.getString("messages.inventory-full", "§c[!]§7 Your inventory is full! Please make space first."));
                     player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 1.0f, 0.5f);
                     return;
                 }
 
-                player.getInventory().addItem(targetItem.getOriginalItem());
-                auctionManager.removeItem(targetItem);
 
-                player.sendMessage(ChatColor.GREEN + "[+]" + ChatColor.GRAY + " Successfully withdrew your item from sale.");
+                if(!auctionManager.removeItem(targetItem)) {
+                    player.sendMessage(config.getString("item-already-bought", "§c[!]§7 This item has already been bought."));
+                    player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 1.0f, 0.5f);
+                    return;
+                }
+                player.getInventory().addItem(targetItem.getOriginalItem());
+
+                player.sendMessage(config.getString("messages.item-canceled", "§e[!]§7 Successfully withdrew your item from sale."));
                 player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.7f, 1.2f);
                 openAuctionGUI(player, currentPage, currentMode, searchQuery);
                 return;
             }
 
             if (econ.getBalance(player) < targetItem.getPrice()) {
-                player.sendMessage(ChatColor.RED + "[!]" + ChatColor.GRAY + " You don't have enough money.");
+                player.sendMessage(config.getString("messages.not-enough-money", "§c[!]§7 You don't have enough money to purchase this item."));
                 player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 1.0f, 0.5f);
                 return;
             }
 
             if (player.getInventory().firstEmpty() == -1) {
-                player.sendMessage(ChatColor.RED + "[!]" + ChatColor.GRAY + " You don't have enough space in your inventory.");
+                player.sendMessage(config.getString("messages.inventory-full", "§c[!]§7 Your inventory is full! Please make space first."));
                 player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 1.0f, 0.5f);
                 return;
             }
@@ -274,10 +320,20 @@ public final class AuctionHouse extends JavaPlugin implements Listener {
             econ.withdrawPlayer(player, targetItem.getPrice());
             userEarningManager.updateEarning(targetItem.getSellerUuid(), userEarningManager.getEarnings(targetItem.getSellerUuid()) + targetItem.getPrice());
 
-            player.getInventory().addItem(targetItem.getOriginalItem());
-            auctionManager.removeItem(targetItem);
 
-            player.sendMessage(ChatColor.GREEN + "[+]" + ChatColor.GRAY + " Successful purchase for " + ChatColor.GOLD + targetItem.getPrice() + " $");
+
+            player.getInventory().addItem(targetItem.getOriginalItem());
+            if(!auctionManager.removeItem(targetItem)) {
+                player.sendMessage(config.getString("item-already-bought", "§c[!]§7 This item has already been bought."));
+                player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 1.0f, 0.5f);
+                return;
+            }
+            player.getInventory().addItem(targetItem.getOriginalItem());
+
+            String msg = config.getString("messages.item-bought", "§a[!]§7 You successfully bought §e%item%§7 for §a%price% $§7!");
+            msg = msg.replace("%price%",String.valueOf(targetItem.getPrice()));
+
+            player.sendMessage(msg);
             player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.7f, 1.2f);
 
             openAuctionGUI(player, currentPage, currentMode, searchQuery);
@@ -290,7 +346,7 @@ public final class AuctionHouse extends JavaPlugin implements Listener {
     }
 
     private void openAuctionGUI(Player player, int page, String sortMode, String searchQuery) {
-        Inventory gui = Bukkit.createInventory(new AuctionHouseHolder(), 54, "Kyo's Auction House");
+        Inventory gui = Bukkit.createInventory(new AuctionHouseHolder(), 54, config.getString("gui.title", "Kyo's Auction House"));
 
         List<AuctionItem> sortedItems = auctionManager.getFilteredAndSortedListings(sortMode, searchQuery);
 
@@ -374,10 +430,11 @@ public final class AuctionHouse extends JavaPlugin implements Listener {
 
     private String getSortDisplayName(String mode) {
         switch (mode) {
-            case "newest": return "Newest First";
+            case "oldest": return "Oldest First";
             case "lowest": return "Lowest Price First";
             case "highest": return "Highest Price First";
-            default: return "Oldest First";
+            case "newest":
+            default: return "Newest First";
         }
     }
 
@@ -409,12 +466,15 @@ public final class AuctionHouse extends JavaPlugin implements Listener {
             if(userEarningManager.getEarnings(player.getUniqueId()) > 0) {
                 econ.depositPlayer(player, userEarningManager.getEarnings(player.getUniqueId()));
 
-                player.sendMessage(ChatColor.GREEN + "[+]" + ChatColor.GRAY + " Successfully claimed "+ChatColor.GOLD+userEarningManager.getEarnings(player.getUniqueId())+" $");
+                String msg = config.getString("messages.money-claimed", "§a[!]§7 You claimed §a%amount% $§7 from your offline sales!");
+                msg = msg.replace("%amount%", String.valueOf(userEarningManager.getEarnings(player.getUniqueId())));
+
+                player.sendMessage(msg);
                 player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1.0f, 2.0f);
 
                 userEarningManager.updateEarning(player.getUniqueId(), 0);
             } else {
-                player.sendMessage(ChatColor.RED + "[!]" + ChatColor.GRAY + " You have no money to withdraw.");
+                player.sendMessage(config.getString("messages.no-money-to-claim", "§c[!]§7 You have no unclaimed earnings to collect."));
                 player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 1.0f, 0.5f);
             }
         }
@@ -430,6 +490,11 @@ public final class AuctionHouse extends JavaPlugin implements Listener {
         }
         econ = rsp.getProvider();
         return true;
+    }
+
+    private static String placeholderReplacer(String text) {
+
+        return "";
     }
 
 }

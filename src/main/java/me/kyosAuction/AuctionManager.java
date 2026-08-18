@@ -14,9 +14,21 @@ public class AuctionManager {
         DatabaseManager.saveItemAsync(auctionItem);
     }
 
-    public void removeItem(AuctionItem auctionItem) {
-        activeListings.remove(auctionItem);
-        DatabaseManager.deleteItemAsync(auctionItem.getId());
+//    public void removeItem(AuctionItem auctionItem) {
+//        activeListings.remove(auctionItem);
+//        DatabaseManager.deleteItemAsync(auctionItem.getId());
+//    }
+
+    public synchronized boolean removeItem(AuctionItem auctionItem) {
+        if (activeListings.contains(auctionItem)) {
+            activeListings.remove(auctionItem);
+
+            DatabaseManager.deleteItemAsync(auctionItem.getId());
+
+            return true;
+        }
+
+        return false;
     }
 
     public List<AuctionItem> getItems() {
@@ -52,11 +64,11 @@ public class AuctionManager {
         }
 
         List<AuctionItem> sortedResult = new ArrayList<>(result);
-        String mode = (sortType != null) ? sortType.toLowerCase() : "oldest";
+        String mode = (sortType != null) ? sortType.toLowerCase() : "newest";
 
         switch (mode) {
-            case "newest":
-                sortedResult.sort(Comparator.comparingLong(AuctionItem::getListedAt).reversed());
+            case "oldest":
+                sortedResult.sort(Comparator.comparingLong(AuctionItem::getListedAt));
                 break;
             case "lowest":
                 sortedResult.sort(Comparator.comparingDouble(AuctionItem::getPrice));
@@ -64,9 +76,9 @@ public class AuctionManager {
             case "highest":
                 sortedResult.sort(Comparator.comparingDouble(AuctionItem::getPrice).reversed());
                 break;
-            case "oldest":
+            case "newest":
             default:
-                sortedResult.sort(Comparator.comparingLong(AuctionItem::getListedAt));
+                sortedResult.sort(Comparator.comparingLong(AuctionItem::getListedAt).reversed());
                 break;
         }
 
