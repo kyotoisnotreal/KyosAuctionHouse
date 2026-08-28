@@ -4,12 +4,11 @@ import org.bukkit.ChatColor;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
-import java.text.Format;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.List;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class AuctionItem {
 
@@ -66,6 +65,8 @@ public class AuctionItem {
         ItemStack display = originalItem.clone();
         ItemMeta meta = display.getItemMeta();
 
+        long remainingMs = (getListedAt() + getExpireTimeFromConfig()) - System.currentTimeMillis();
+
         if (meta != null) {
             List<String> lore = meta.hasLore() ? meta.getLore() : new ArrayList<>();
             if (lore == null) lore = new ArrayList<>();
@@ -74,7 +75,7 @@ public class AuctionItem {
             lore.add(ChatColor.GRAY + "-------------------");
             lore.add(ChatColor.YELLOW + "Seller: " + ChatColor.WHITE + sellerName);
             lore.add(ChatColor.YELLOW + "Price: " + ChatColor.GOLD + price + " $");
-            lore.add(ChatColor.YELLOW + "Time: " + ChatColor.GOLD + convertTime(getListedAt()));
+            lore.add(ChatColor.YELLOW + "Expire in: " + ChatColor.GOLD + formatTimeLeft(remainingMs));
             lore.add(ChatColor.GRAY + "-------------------");
             lore.add(ChatColor.GREEN + "Right click to buy this item!");
 
@@ -85,9 +86,43 @@ public class AuctionItem {
         return display;
     }
 
-    private String convertTime(long time){
-        Date date = new Date(time);
-        Format format = new SimpleDateFormat("dd/MM/yyyy HH:mm:ss");
-        return format.format(date);
+    private String formatTimeLeft(long millis) {
+        if (millis <= 0) {
+            return "Expired";
+        }
+
+        long seconds = millis / 1000;
+        long hours = seconds / 3600;
+        long minutes = (seconds % 3600) / 60;
+
+        return String.format("%02dh %02dm", hours, minutes);
+    }
+
+    private long getExpireTimeFromConfig() {
+        Pattern TIME_PATTERN = Pattern.compile("^(\\d+)\\s*([a-zA-Z]+)?$");
+
+        String unformattedTime = AuctionHouse.config.getString("settings.expire-time");
+        if (unformattedTime == null || unformattedTime.isBlank()) {
+            return 24 * 3600 * 1000L;
+        }
+
+        Matcher matcher = TIME_PATTERN.matcher(unformattedTime.strip());
+
+        if (!matcher.matches()) {
+            return 24 * 3600 * 1000L;
+        }
+
+        long time = Long.parseLong(matcher.group(1));
+        String unit = matcher.group(2) != null ? matcher.group(2).toLowerCase() : "d";
+
+        long multiplier = switch (unit) {
+            case "s", "sec" -> 1L;
+            case "m", "min" -> 60L;
+            case "h", "hour" -> 3600L;
+            case "d", "day" -> 86400L;
+            default -> 86400L;
+        };
+
+        return time * multiplier * 1000L;
     }
 }

@@ -1,12 +1,10 @@
 package me.kyosAuction;
 
-import com.mysql.cj.exceptions.CJConnectionFeatureNotAvailableException;
 import net.milkbowl.vault.economy.Economy;
 import org.bukkit.*;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.FileConfiguration;
-import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -23,6 +21,8 @@ import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 public final class AuctionHouse extends JavaPlugin implements Listener {
@@ -74,6 +74,12 @@ public final class AuctionHouse extends JavaPlugin implements Listener {
         Bukkit.getPluginManager().registerEvents(this, this);
         Objects.requireNonNull(getCommand("ah")).setTabCompleter(new AuctionTabCompleter());
         getLogger().info(getDescription().getName() + " v" + getDescription().getVersion() + " has been enabled!");
+
+        getServer().getScheduler().runTaskTimer(this, () -> {
+
+            auctionManager.checkExpired();
+
+        }, 100L, 400L);
     }
 
     @Override
@@ -153,8 +159,9 @@ public final class AuctionHouse extends JavaPlugin implements Listener {
 
                 salesPerPlayer.put(player.getUniqueId(), salesPerPlayer.getOrDefault(player.getUniqueId(), 0L)+1);
 
-                String msg = config.getString("messages.item-listed", "§a[!]§7 Successfully listed §e%item%§7 for §a%price% $§7!");
+                String msg = config.getString("messages.item-listed", "§a[!]§7 Successfully listed §b%item%§7 for §a%price% $§7!");
                 msg = msg.replace("%price%", String.valueOf(price));
+                msg = msg.replace("%item%", auctionItem.getOriginalItem().getItemMeta().hasDisplayName() ? auctionItem.getOriginalItem().getItemMeta().getDisplayName() : auctionItem.getOriginalItem().getType().name());
 
                 player.sendMessage(msg);
                 player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.0f);
@@ -175,7 +182,7 @@ public final class AuctionHouse extends JavaPlugin implements Listener {
                   §e/ah claim §8» §fClaim earnings from offline sales
                   §e/ah search <name> §8» §fSearch for items by name
                 
-                  §8• §7Tip: §fYour items stay on the market forever.
+                  §8• §7Tip: §fYour items stay on the market for 24h.
                 §8§m--------------------------------------------------""");
             return true;
         }
@@ -330,8 +337,9 @@ public final class AuctionHouse extends JavaPlugin implements Listener {
             }
             player.getInventory().addItem(targetItem.getOriginalItem());
 
-            String msg = config.getString("messages.item-bought", "§a[!]§7 You successfully bought §e%item%§7 for §a%price% $§7!");
+            String msg = config.getString("messages.item-bought", "§a[!]§7 You successfully bought §b%item%§7 for §a%price% $§7!");
             msg = msg.replace("%price%",String.valueOf(targetItem.getPrice()));
+            msg = msg.replace("%item%", targetItem.getOriginalItem().getItemMeta().hasDisplayName() ? targetItem.getOriginalItem().getItemMeta().getDisplayName() : targetItem.getOriginalItem().getType().name());
 
             player.sendMessage(msg);
             player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.7f, 1.2f);
@@ -491,6 +499,4 @@ public final class AuctionHouse extends JavaPlugin implements Listener {
         econ = rsp.getProvider();
         return true;
     }
-
-
 }

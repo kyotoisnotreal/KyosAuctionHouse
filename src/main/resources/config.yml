@@ -28,6 +28,13 @@ database:
 settings:
   # The maximum number of active listings a player can have at once
   max-listings-per-player: 5
+  # Time format should look like this -> 24h
+  # Allowed time formats
+  # - "d" : Day
+  # - "h" : Hour
+  # - "m" : Minute
+  # - "s" : Second
+  expire-time: 24h
 
   # Min and max price
   min-price: 0.001
@@ -46,14 +53,14 @@ messages:
   unknown-command: "§c[!]§7 Unknown command! Please use /ah help."
 
   # Item sell (Selling / Listing)
-  item-listed: "§a[!]§7 Successfully listed §e%item%§7 for §a%price% $§7!"
+  item-listed: "§a[!]§7 Successfully listed §b%item%§7 for §a%price% $§7!"
   cannot-sell-air: "§c[!]§7 You must hold an item in your hand to sell it."
   invalid-price: "§c[!]§7 Please enter a valid number for the price."
   invalid-price-range: "§c[!]§7 Price must be between §e%min% $§7 and §e%max% $ §7."
   max-listings-reached: "§c[!]§7 You have reached your limit of §e%max%§7 active listings."
 
   # Item purchase (Buying)
-  item-bought: "§a[!]§7 You successfully bought §e%item%§7 for §a%price% $§7!"
+  item-bought: "§a[!]§7 You successfully bought §b%item%§7 for §a%price% $§7!"
   item-already-bought: "§c[!]§7 This item has already been bought."
   not-enough-money: "§c[!]§7 You don't have enough money to purchase this item."
   inventory-full: "§c[!]§7 Your inventory is full! Please make space first."

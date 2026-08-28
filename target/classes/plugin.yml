@@ -1,5 +1,5 @@
 name: KyosAuctionHouse
-version: '1.0'
+version: '1.1'
 main: me.kyosAuction.AuctionHouse
 author: KyotoIsNotReal
 description: A lightweight auction house plugin.
