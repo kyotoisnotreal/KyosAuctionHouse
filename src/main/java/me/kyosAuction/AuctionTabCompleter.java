@@ -19,6 +19,7 @@ public class AuctionTabCompleter implements TabCompleter {
             commands.add("help");
             commands.add("claim");
             commands.add("search");
+            commands.add("collect");
 
             StringUtil.copyPartialMatches(args[0], commands, completions);
             return completions;

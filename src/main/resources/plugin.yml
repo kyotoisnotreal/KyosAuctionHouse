@@ -4,6 +4,7 @@ main: me.kyosAuction.AuctionHouse
 author: KyotoIsNotReal
 description: A lightweight auction house plugin.
 depend: [Vault]
+softdepend: [LuckPerms]
 api-version: 1.18
 
 commands:

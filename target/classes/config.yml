@@ -71,5 +71,13 @@ messages:
   money-claimed: "§a[!]§7 You claimed §a%amount% $§7 from your offline sales!"
   no-money-to-claim: "§c[!]§7 You have no unclaimed earnings to collect."
 
+  # Rest
+  failed-collect: "§c[!]§7 You have no expired items to collect!"
+  success-collect: "§a[!]§7 You have successfully collected your expired items!"
+
+  rate-limit: "§c[!]§7 Woaaa, slow down boss, the button/command isn't going anywhere!"
+
+
+
 
 

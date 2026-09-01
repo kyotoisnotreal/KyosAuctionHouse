@@ -8,6 +8,7 @@ import java.io.File;
 import java.io.IOException;
 import java.sql.*;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 
 
 public class DatabaseManager {
@@ -78,6 +79,25 @@ public class DatabaseManager {
         String sql = "CREATE TABLE IF NOT EXISTS user_balances (" +
                 "uuid VARCHAR(36) NOT NULL PRIMARY KEY, " +
                 "amount DOUBLE NOT NULL DEFAULT 0.0" +
+                ");";
+
+        try (Connection conn = getConnection();
+             Statement stmt = conn.createStatement()) {
+
+            stmt.execute(sql);
+
+        } catch (SQLException e) {
+            AuctionHouse main = JavaPlugin.getPlugin(AuctionHouse.class);
+            main.getLogger().severe("Could not create database table!");
+            e.printStackTrace();
+        }
+    }
+
+    public static void createTableForExpired() {
+        String sql = "CREATE TABLE IF NOT EXISTS expired_items (" +
+                "id INT AUTO_INCREMENT PRIMARY KEY, " +
+                "uuid VARCHAR(36) NOT NULL, " +
+                "item TEXT NOT NULL" +
                 ");";
 
         try (Connection conn = getConnection();
@@ -227,5 +247,109 @@ public class DatabaseManager {
             }
         });
     }
+
+    public static void insertExpiredItem(UUID uuid, ItemStack item) {
+        AuctionHouse main = JavaPlugin.getPlugin(AuctionHouse.class);
+
+        String serializedItem = ItemSerializer.toBase64(item);
+
+        Bukkit.getScheduler().runTaskAsynchronously(main, () -> {
+            String sql = "INSERT INTO expired_items (uuid, item) VALUES (?, ?)";
+
+            try (Connection conn = getConnection();
+                 PreparedStatement pstmt = conn.prepareStatement(sql)) {
+
+                pstmt.setString(1, uuid.toString());
+                pstmt.setString(2, serializedItem);
+
+                pstmt.executeUpdate();
+
+            } catch (SQLException e) {
+                main.getLogger().severe("Failed to insert expired item for: " + uuid);
+                e.printStackTrace();
+            }
+        });
+    }
+
+    public static void deleteAllExpiredItems(UUID uuid) {
+        AuctionHouse main = JavaPlugin.getPlugin(AuctionHouse.class);
+
+        Bukkit.getScheduler().runTaskAsynchronously(main, () -> {
+            String sql = "DELETE FROM expired_items WHERE uuid = ?";
+
+            try (Connection conn = getConnection();
+                 PreparedStatement pstmt = conn.prepareStatement(sql)) {
+
+                pstmt.setString(1, uuid.toString());
+                pstmt.executeUpdate();
+
+            } catch (SQLException e) {
+                main.getLogger().severe("Failed to delete all expired items for: " + uuid);
+                e.printStackTrace();
+            }
+        });
+    }
+
+    public static CompletableFuture<List<ItemStack>> getExpiredItemsList(UUID uuid) {
+        AuctionHouse main = JavaPlugin.getPlugin(AuctionHouse.class);
+
+        return CompletableFuture.supplyAsync(() -> {
+            List<ItemStack> items = new ArrayList<>();
+            String sql = "SELECT item FROM expired_items WHERE uuid = ?";
+
+            try (Connection conn = getConnection();
+                 PreparedStatement pstmt = conn.prepareStatement(sql)) {
+
+                pstmt.setString(1, uuid.toString());
+
+                try (ResultSet rs = pstmt.executeQuery()) {
+                    while (rs.next()) {
+                        String serializedItem = rs.getString("item");
+
+                        ItemStack itemStack = ItemSerializer.fromBase64(serializedItem);
+
+                        if (itemStack != null) {
+                            items.add(itemStack);
+                        }
+                    }
+                }
+
+            } catch (SQLException e) {
+                main.getLogger().severe("Failed to load expired items for: " + uuid);
+                e.printStackTrace();
+            }
+
+            return items;
+        });
+    }
+
+    public static CompletableFuture<Integer> getExpiredItemCount(UUID uuid) {
+        AuctionHouse main = JavaPlugin.getPlugin(AuctionHouse.class);
+
+        return CompletableFuture.supplyAsync(() -> {
+            String sql = "SELECT COUNT(*) FROM expired_items WHERE uuid = ?";
+            int count = 0;
+
+            try (Connection conn = getConnection();
+                 PreparedStatement pstmt = conn.prepareStatement(sql)) {
+
+                pstmt.setString(1, uuid.toString());
+
+                try (ResultSet rs = pstmt.executeQuery()) {
+                    if (rs.next()) {
+                        count = rs.getInt(1);
+                    }
+                }
+
+            } catch (SQLException e) {
+                main.getLogger().severe("Failed to count expired items for: " + uuid);
+                e.printStackTrace();
+            }
+
+            return count;
+        });
+    }
+
+
 
 }

@@ -10,12 +10,16 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static me.kyosAuction.AuctionHouse.salesPerPlayer;
+
 public class AuctionManager {
     private final List<AuctionItem> activeListings = new CopyOnWriteArrayList<>();
 
     public void addItem(AuctionItem auctionItem) {
         activeListings.add(auctionItem);
-        expireQueue.add(auctionItem);
+        synchronized (expireQueue) {
+            expireQueue.add(auctionItem);
+        }
         DatabaseManager.saveItemAsync(auctionItem);
     }
 
@@ -79,9 +83,16 @@ public class AuctionManager {
         long now = System.currentTimeMillis();
         long cutoffTime = now - getExpireTimeFromConfig();
 
-        while (!expireQueue.isEmpty() && expireQueue.peek().getListedAt() <= cutoffTime) {
-            AuctionItem expired = expireQueue.poll();
-            removeItem(expired);
+        synchronized (expireQueue) {
+            while (!expireQueue.isEmpty() && expireQueue.peek().getListedAt() <= cutoffTime) {
+                AuctionItem expired = expireQueue.poll();
+
+                if (activeListings.contains(expired)) {
+                    salesPerPlayer.computeIfPresent(expired.getSellerUuid(), (uuid, count) -> Math.max(0, count - 1));
+                    removeItem(expired);
+                    DatabaseManager.insertExpiredItem(expired.getSellerUuid(), expired.getOriginalItem());
+                }
+            }
         }
     }
 
